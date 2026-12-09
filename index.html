@@ -1,0 +1,57 @@
+<!doctype html><html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>MOR: Time Shard — Підземелля забутого часу</title><style>
+*{box-sizing:border-box}body{margin:0;background:#0b0e13;color:#d8d4c7;font:14px system-ui;min-height:100vh;display:grid;place-items:center}main{width:min(1100px,97vw);padding:16px 0}header{display:flex;justify-content:space-between;align-items:end;margin-bottom:12px}h1{font:30px Georgia,serif;letter-spacing:4px;color:#d4b882;margin:0}small{color:#9297a0}canvas{width:100%;height:auto;display:block;border:1px solid #75664c;box-shadow:0 12px 50px #0009}footer{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:12px}kbd,button{border:1px solid #524d49;background:#1c222b;color:#e3d9c7;padding:7px 12px;border-radius:4px;font:inherit}button{cursor:pointer;touch-action:none}button:hover{background:#34383c}.touch{display:flex;gap:6px;margin-top:10px}.touch button{min-width:52px}#hint{color:#a8a9a4;margin:8px 0;font-size:13px}
+</style></head><body><main><header><div><h1>MOR: TIME SHARD</h1><small>Йорнум · Підземелля забутого часу</small></div><small>ПРОТОТИП 02 / 3 ЗАЛИ</small></header><canvas id="game" width="960" height="540" aria-label="Ігровий екран"></canvas><footer><kbd>A / D або ← →</kbd> рух <kbd>Space</kbd> стрибок <kbd>R</kbd> утримувати — час <button id="restart">Enter · повторити залу</button></footer><div class="touch"><button data-key="ArrowLeft">←</button><button data-key="ArrowRight">→</button><button data-key="Space">Стрибок</button><button data-key="KeyR">↶ Час</button></div><p id="hint">Уламки та часовий резерв не перемотуються. У третій залі відмотаний шлях стає відлунням.</p></main><script>
+'use strict';
+const c=document.querySelector('canvas'),g=c.getContext('2d'),W=960,H=540,MAX=540,BW=22,BH=34,FY=434;
+const names=['Галерея розлому','Зала механізму','Зала відлуння'];
+const hints=['Забери уламок праворуч. Міст зникне — утримуй R, щоб повернутися до виходу.','На золотому якорі R відмотує лише платформу. Поверни її до себе, застрибни й їдь.','Стань на плиту ліворуч на 4 секунди. Відмотайся до початку й пройди ворота з відлунням.'];
+let room=0,p,t,charge,shard,history,discard,echo,mode,keys={},latch=false,wasR=false,rew=false,notice='';
+const hit=(a,b)=>a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const body=()=>({x:p.x,y:p.y,w:BW,h:BH});
+function reset(n=room){room=n;p={x:n===2?440:48,y:FY-BH,v:0,ground:true,ride:false};t=n===1?300:0;charge=MAX;shard=false;history=[];discard=[];echo=null;mode='play';latch=false;wasR=false;rew=false;notice='';}
+const plat=()=>({x:210+445*clamp(t,0,300)/300,y:420,w:130,h:16,moving:true});
+function floors(){if(room===0)return [{x:0,y:FY,w:220,h:106},{x:665,y:FY,w:295,h:106},...(!shard?[{x:292,y:FY,w:106,h:22},{x:480,y:FY,w:106,h:22}]:[])];if(room===1)return [{x:0,y:FY,w:210,h:106},{x:740,y:FY,w:220,h:106},plat()];return [{x:0,y:FY,w:960,h:106}];}
+const onPlate=(q)=>q&&q.x+BW>70&&q.x<125&&q.y+BH>=FY-3&&q.y+BH<=FY+3;
+const gateOpen=()=>room===2&&(onPlate(p)||onPlate(echo?.pos));
+function save(){history.push({p:{...p},t});if(history.length>MAX)history.shift();}
+function step(){let r=!!keys.KeyR,j=!!(keys.Space||keys.ArrowUp||keys.KeyW);rew=false;if(mode==='win'||mode==='lost')return;
+ if(r&&charge>0){if(room===1&&p.ground&&p.x<190&&p.y+BH===FY&&mode==='play'){if(t>0){t=Math.max(0,t-2);charge--;}rew=true;wasR=true;latch=j;return;}
+ if(history.length){if(!wasR){discard=[];echo=null;}discard.push({...p});let s=history.pop();p={...s.p};t=s.t;charge--;mode='play';rew=true;wasR=true;latch=j;return;}if(mode==='play')return;}
+ if(wasR){if(room===2&&discard.length>1){echo={path:discard.reverse(),i:0,pos:null};}discard=[];wasR=false;}
+ if(mode==='hurt'){if(charge===0||history.length===0)mode='lost';return;}
+ save();let prev=room===1?plat().x:0;t++;if(echo){echo.pos=echo.path[echo.i++]||null;if(!echo.pos)echo=null;}
+ if(room===1&&p.ride)p.x+=plat().x-prev;
+ let d=Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft));if(j&&!latch&&p.ground){p.v=-500;p.ground=false;p.ride=false;}latch=j;
+ let x=clamp(p.x+d*250/60,0,W-BW);if(room===2&&!gateOpen()&&x+BW>725&&x<751){x=p.x<725?725-BW:751;}p.x=x;let old=p.y+BH;p.v+=1050/60;p.y+=p.v/60;p.ground=false;p.ride=false;
+ for(let f of floors()){if(p.v>=0&&old<=f.y+.01&&p.y+BH>=f.y&&p.x+BW>f.x&&p.x<f.x+f.w){p.y=f.y-BH;p.v=0;p.ground=true;p.ride=!!f.moving;break;}}
+ if(room===0&&!shard&&hit(body(),{x:834,y:394,w:32,h:40})){shard=true;notice='Уламок поза часом. Повернись через минуле!';}
+ if(p.y>H+30){mode=charge&&history.length?'hurt':'lost';return;}
+ let exit=room===0?{x:24,y:360,w:45,h:74}:{x:885,y:360,w:45,h:74};if(hit(body(),exit)&&(room!==0||shard)){if(room===2)mode='win';else reset(room+1);}
+}
+function rect(x,y,w,h,color){g.fillStyle=color;g.fillRect(x,y,w,h)}function txt(s,x,y,size=14,color='#e2d8c5',align='left',font='system-ui'){g.font=`${size}px ${font}`;g.fillStyle=color;g.textAlign=align;g.fillText(s,x,y)}
+function line(x1,y1,x2,y2,color,w=1){g.strokeStyle=color;g.lineWidth=w;g.beginPath();g.moveTo(x1,y1);g.lineTo(x2,y2);g.stroke()}
+function arch(x,y,w,h,color,weight){g.strokeStyle=color;g.lineWidth=weight;g.beginPath();g.moveTo(x,y+h);g.lineTo(x,y+h*.32);g.quadraticCurveTo(x+w*.12,y+h*.04,x+w/2,y);g.quadraticCurveTo(x+w*.88,y+h*.04,x+w,y+h*.32);g.lineTo(x+w,y+h);g.stroke()}
+function stone(f){rect(f.x,f.y,f.w,f.h,'#24262b');rect(f.x,f.y,f.w,4,'#92806a');rect(f.x,f.y+4,f.w,6,'#454048');for(let y=f.y+12;y<f.y+f.h;y+=19){line(f.x,y,f.x+f.w,y,'#10151c');for(let x=f.x+((y%2)?14:0);x<f.x+f.w;x+=36)line(x,y,x,Math.min(y+19,f.y+f.h),'#141820')}if(f.moving){for(let x=f.x+12;x<f.x+f.w;x+=24)rect(x,f.y+9,8,5,'#c7a569')}}
+function person(q,color,alpha=1){if(!q)return;g.save();g.globalAlpha=alpha;g.translate(q.x,q.y);rect(6,1,11,11,'#d8c4a2');rect(5,5,13,4,'#383540');g.fillStyle=color;g.beginPath();g.moveTo(5,12);g.lineTo(17,12);g.lineTo(25,32);g.lineTo(-5,32);g.closePath();g.fill();rect(5,30,5,4,'#bca88a');rect(14,30,5,4,'#bca88a');g.restore()}
+function portal(x,open){arch(x,348,45,86,'#51483e',12);arch(x,348,45,86,open?'#8cd9bf':'#71656b',3);rect(x+5,380,35,54,open?'#4c8b7866':'#36303b');txt(open?'ВИХІД':'ЗАМКНЕНО',x+22,337,11,open?'#b1edd6':'#a39a93','center')}
+function draw(){let bg=g.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#121923');bg.addColorStop(.65,'#24252b');bg.addColorStop(1,'#090c13');rect(0,0,W,H,bg);
+ for(let i=-1;i<6;i++){let x=i*202+30;arch(x,125,165,310,'#34363b',13);arch(x+17,145,131,290,'#1b222b',4);rect(x-10,214,20,220,'#25292f');rect(x-16,424,32,10,'#3b383b');}
+ for(let i=0;i<7;i++){let x=i*151+43;line(x,110,x,215+(i%3)*24,'#464141',2);for(let y=115;y<215+(i%3)*24;y+=10){g.strokeStyle='#514b47';g.strokeRect(x-2,y,4,7)}}
+ for(let i=0;i<80;i++)rect((i*197+37)%W,115+(i*73)%390,1,2,'#bbb09b28');
+ if(room<2){let fog=g.createLinearGradient(0,434,0,540);fog.addColorStop(0,'#11141b');fog.addColorStop(1,'#07090e');rect(0,434,W,106,fog);for(let x=225;x<740;x+=18){line(x,528,x+6,513,'#46373a',2);line(x+6,513,x+12,528,'#46373a',2)}}
+ if(room===0&&shard)for(let x of [292,480]){g.setLineDash([5,6]);g.strokeStyle='#667a7c';g.strokeRect(x,434,106,22);g.setLineDash([]);}
+ if(room===1){line(210,428,785,428,'#5b5147',3);rect(30,428,155,6,'#c1a66f');txt('ЧАСОВИЙ ЯКІР',108,382,12,'#e3c891','center');}
+ for(let f of floors())stone(f);if(room===1)rect(30,428,155,6,'#c1a66f');
+ if(room===0&&!shard){g.save();g.translate(850,409);g.rotate(Math.PI/4);g.shadowBlur=20;g.shadowColor='#94e8cf';rect(-10,-10,20,20,'#a7e5cb');rect(-3,-10,6,20,'#f1ffed');g.restore();txt('УЛАМОК',850,376,12,'#b6e2ce','center');}
+ if(room===2){rect(70,428,55,6,gateOpen()?'#b7edc1':'#b09a66');txt('НАТИСКНА ПЛИТА',97,382,11,'#dbc38d','center');if(!gateOpen()){rect(725,132,26,302,'#24272f');for(let x=728;x<751;x+=7)rect(x,132,3,302,'#9a8970');for(let y=154;y<434;y+=62)rect(725,y,26,4,'#716252');}else{rect(725,115,26,23,'#8e8069');}txt(gateOpen()?'ВІДКРИТО':'ВОРОТА',738,157,11,gateOpen()?'#c4e0b7':'#c1b5a3','center');if(echo)person(echo.pos,'#67d5d0',.55);}
+ portal(room===0?24:885,room!==0||shard);
+ if(rew)for(let i=1;i<5;i++){let s=history[history.length-i*8];if(s)person(s.p,'#73d7cf',.12)}if(mode!=='hurt'&&mode!=='lost')person(p,rew?'#8fd5d1':'#8b6c67');
+ rect(0,0,W,103,'#0e151fe8');txt('0'+(room+1)+' / 03',23,23,12,'#c9ab77');txt(names[room],23,48,23,'#e9d7b4','left','Georgia');txt('РЕЗЕРВ ЧАСУ',W-24,20,11,'#c7b48c','right');rect(W-244,30,220,9,'#3c4148');rect(W-244,30,220*charge/MAX,9,'#79c4b6');txt((charge/60).toFixed(1)+' с / 9.0 с',W-24,57,12,'#d1ded8','right');txt(hints[room],23,85,14,'#d5d6cc');
+ if(notice)txt(notice,480,125,14,'#c8ecd5','center');if(rew){g.strokeStyle='#76d8ca';g.lineWidth=3;g.strokeRect(2,2,W-4,H-4);txt(room===1&&p.x<190?'↶ ЯКІР: ПЕРЕМОТКА СВІТУ':'↶ ПЕРЕМОТКА',480,152,15,'#b2e7df','center');}
+ if(mode!=='play'){rect(0,103,W,437,'#080b14b9');rect(210,205,540,126,'#171e29');g.strokeStyle='#9a8464';g.strokeRect(210,205,540,126);txt(mode==='win'?'ВИХІД З ПІДЗЕМЕЛЛЯ':mode==='hurt'?'ЧАС ЗУПИНИВСЯ':'ПОРАЗКА',480,247,26,'#e1c38f','center','Georgia');txt(mode==='win'?'Усі три зали пройдено. Enter — нова гра.':mode==='hurt'?'Утримуй R, щоб повернутися, або Enter — повторити.':'Резерв часу вичерпано. Enter — повторити залу.',480,287,15,'#e2ddd0','center');}
+}
+reset(0);let test=new URLSearchParams(location.search).has('test'),last=performance.now(),acc=0;function loop(now){acc+=Math.min(.1,(now-last)/1000);last=now;while(acc>=1/60){if(!test)step();acc-=1/60;}draw();requestAnimationFrame(loop)}requestAnimationFrame(loop);
+function restart(){reset(mode==='win'?0:room)}window.addEventListener('keydown',e=>{if(['Space','ArrowLeft','ArrowRight','ArrowUp','KeyR','Enter','KeyA','KeyD','KeyW'].includes(e.code)){e.preventDefault();if(e.code==='Enter'){if(!e.repeat)restart()}else keys[e.code]=true}});window.addEventListener('keyup',e=>keys[e.code]=false);window.addEventListener('blur',()=>keys={});document.querySelector('#restart').onclick=restart;document.querySelectorAll('[data-key]').forEach(b=>{b.onpointerdown=e=>{e.preventDefault();b.setPointerCapture(e.pointerId);keys[b.dataset.key]=true};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys[b.dataset.key]=false});
+if(test)window.testGame={reset(n=0){keys={};reset(n);draw()},step(n,k=[]){keys=Object.fromEntries(k.map(x=>[x,true]));for(let i=0;i<n;i++)step();draw();return this.state()},state(){return {room,p:{...p},t,charge,shard,mode,history:history.length,gate:gateOpen(),echo:echo?.pos,platform:room===1?plat().x:null}}};
+</script></body></html>
